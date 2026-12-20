@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>拖动性能</title>
+<!-- 测静止与拖动主楼时的帧间隔（毫秒），结果写在页面和控制台。测量时不要运行别的程序。 -->
+<body style="margin:0"><pre id="out">测量中……</pre><iframe id="f" src="../?test" style="width:1180px;height:820px;border:0"></iframe>
+<script type="module">
+const f = document.getElementById('f');
+await new Promise(r => { const t = setInterval(() => { if (f.contentDocument?.querySelector('[data-ready]')) { clearInterval(t); r(); } }, 20); });
+const w = f.contentWindow, R = await w.eval("import('./src/render.js')"), St = await w.eval("import('./src/state.js')");
+f.contentDocument.querySelector('[data-mode=layout]').click();
+const L = structuredClone(St.getState().layout), raf = () => new Promise(r => w.requestAnimationFrame(r));
+async function run(step, n = 120) {
+  const a = []; let last = await raf();
+  for (let i = 0; i < n; i++) { step(i); const t = await raf(); a.push(t - last); last = t; }
+  a.sort((x, y) => x - y);
+  return { median: +a[n >> 1].toFixed(1), p95: +a[Math.floor(n * 0.95)].toFixed(1), max: +a[n - 1].toFixed(1) };
+}
+await run(() => {}, 30);
+const drag = i => { L.objects[0].x += i % 2 ? 3 : -3; R.drawObjects(L); }, res = {};
+// ?plants=150 时先种满，再量拖建筑和拖植物
+const want = +new URLSearchParams(location.search).get('plants') || 0;
+if (want) {
+  const P = await w.eval("import('./src/placement.js')"), kinds = ['camellia', 'osmanthus', 'bamboo', 'lantern', 'stone'], g = [];
+  for (let y = 300; y < 850 && g.length < want; y += 13) for (let x = 120; x < 1130 && g.length < want; x += 17) { const p = St.newPlant(kinds[g.length % 5], x, y, { growth: 120 }); if (!P.checkPlant(L, g, p)) g.push(p); }
+  R.draw(L, g); res.plants = g.length;
+  const one = i => { g[0] = { ...g[0], x: g[0].x + (i % 2 ? 3 : -3) }; R.drawObjects(L, g); };
+  const t0 = performance.now(); for (let i = 0; i < 20; i++) one(i); res.scriptMs = +((performance.now() - t0) / 20).toFixed(2);
+  res.dragPlant = await run(one);
+}
+for (const k of ['idle', 'drag', 'idle2', 'drag2']) res[k] = await run(k.startsWith('drag') ? drag : () => {});
+R.draw(St.getState().layout, St.getState().garden);
+document.getElementById('out').textContent = JSON.stringify(res);
+console.log('PERF ' + JSON.stringify({ dpr: devicePixelRatio, ...res }));
+</script>

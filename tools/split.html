@@ -1,0 +1,88 @@
+<!doctype html><meta charset="utf-8"><title>拆分 aerial.svg</title>
+<!-- 由 split.ps1 用 Edge 无头模式打开。读取 reference/aerial.svg，把结果写进 <script data-file>，再由 ps1 存成文件。 -->
+<body><script type="module">
+const src = await (await fetch('../reference/aerial.svg')).text();
+const host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-9999px'; host.innerHTML = src; document.body.append(host);
+// 编号 = 元素在文件里的先后顺序（svg 自己是 1）
+const by = []; let n = 0;
+(function walk(e) { by[++n] = e; for (const c of e.children) walk(c); })(host.querySelector('svg'));
+const A = (e, k) => e?.getAttribute(k) ?? '', num = (e, k) => +A(e, k);
+const pts = e => A(e, 'points').trim().split(/\s+/).map(s => s.split(',').map(Number));
+const out = e => { const c = e.cloneNode(false); return new XMLSerializer().serializeToString(c).replace(/ xmlns="[^"]*"/g, ''); };
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const join = ids => ids.map(i => out(by[i])).join('\n');
+
+const LAWN = pts(by[22]).slice(0, -1);
+const inside = (x, y) => { let c = false; for (let i = 0, j = LAWN.length - 1; i < LAWN.length; j = i++) { const [a, b] = LAWN[i], [d, f] = LAWN[j]; if ((b > y) !== (f > y) && x < (d - a) * (y - b) / (f - b) + a) c = !c; } return c; };
+
+// ---- 可移动对象：编号区间 ----
+const OBJ = {
+  'main-house': { upright: [...range(4741, 4813), ...range(4818, 4934), ...range(5123, 5195), ...range(5381, 5442)] },
+  'screen-wall': { upright: range(6227, 6231) },
+  'open-hall': { upright: range(3422, 3485) },
+  'side-hall': { upright: range(2838, 2926) },
+  'hex-pavilion': { upright: range(3280, 3339) },
+  'pool-pavilion': { upright: range(3004, 3076) },
+  'wisteria-gallery': { upright: range(4299, 4410) },
+  'pond-wisteria': { upright: range(5228, 5320) },
+  'koi-pond': { ground: [296, 297, 298, ...range(316, 345)], upright: range(5519, 5523) },      // 299–315 是荷叶、鱼、龟，留给种植层
+  'pool': { ground: [...range(346, 356), 3663, 3664, 3723, 3724, 3770, 3771], upright: [3805, 3806] },
+  'rockery': { ground: [3658], upright: [] },
+};
+const ROCK = /^#(4d4b45|d4d1c7|3f3d38)$/;
+for (const i of range(3740, 4298)) {
+  const e = by[i], s = A(e, 'stroke'), f = A(e, 'fill');
+  const moss = e.tagName === 'ellipse' && /^#(5d7f4a|6f8f5c|4c6a44)$/.test(f) && num(e, 'cx') > 445 && num(e, 'cx') < 580;
+  if (ROCK.test(s) || moss) OBJ.rockery.upright.push(i);
+}
+OBJ.rockery.upright.push(4485, 4486);
+const used = new Set([...Object.values(OBJ).flatMap(o => [...(o.ground || []), ...o.upright]), ...range(6135, 6197)]);
+
+// ---- 墙：逐段成组 ----
+const walls = [];
+for (const i of range(357, 6446)) {
+  const e = by[i];
+  if (used.has(i) || e.tagName !== 'polygon' || A(e, 'fill') !== A(e, 'stroke') || A(e, 'stroke-width') !== '0.8') continue;
+  const ids = [i];
+  for (let j = i + 1; j < i + 12; j++) { const f = A(by[j], 'fill'), s = A(by[j], 'stroke'); if (f === '#8d8b84' || f === '#c9ccc7' || /^#(59606a|3f454b|6a7279)$/.test(s)) ids.push(j); else break; }
+  ids.forEach(k => used.add(k));
+  const [a, b] = pts(e);
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+  const kind = A(e, 'fill') === '#faf9f3' ? (mx < 600 ? 'inner-west' : 'inner-east') : inside(mx, my + 4) ? 'far' : 'near';
+  walls.push({ kind, ids, line: [...a, ...b] });
+}
+walls.push({ kind: 'inner-west', ids: range(3882, 3885), line: [383.2, 453.1, 421.9, 446] }, { kind: 'inner-east', ids: range(4024, 4027), line: [842.6, 448.4, 854.5, 471.6] });
+for (const w of walls) w.ids.forEach(k => used.add(k));
+
+// ---- 墙外的树：树干 + 后续树冠 ----
+const far = [], near = [], feet = { out: [], in: [] };
+for (const i of range(357, 6446)) {
+  const e = by[i]; if (used.has(i) || e.tagName !== 'line' || A(e, 'stroke') !== '#5a4636') continue;
+  const x = num(e, 'x1'), y = Math.max(num(e, 'y1'), num(e, 'y2')), ids = [i];
+  for (let j = i + 1; j < i + 8 && by[j].tagName === 'ellipse'; j++) { if (/^#(9d998e|bdb9ae|2f3a2a)$/.test(A(by[j], 'fill')) && A(by[j], 'fill-opacity')) break; if (/^#(9d998e|bdb9ae)$/.test(A(by[j], 'fill'))) break; ids.push(j); }
+  if (inside(x, y)) { feet.in.push([x, y]); continue; }
+  feet.out.push([x, y]);
+  if (x < -60 || x > 1300 || y < -10 || y > 960) continue;
+  // 往画面上方找得到院子 → 这棵树在院子前面
+  let front = false; for (const [dx, up] of [[0, 8], [-12, 30], [12, 30]]) for (let yy = y - up; yy > 250; yy -= 6) if (inside(x + dx, yy)) front = true;
+  (front ? near : far).push(...ids);
+}
+const shadows = range(364, 859).filter(i => {
+  const e = by[i]; if (e.tagName !== 'ellipse' || A(e, 'fill') !== '#2f3a2a') return false;
+  const x = num(e, 'cx'), y = num(e, 'cy'); if (x < -40 || x > 1280 || y < -20 || y > 920) return false;
+  const d = L => Math.min(...L.map(([a, b]) => Math.hypot(a - x, b - y))); return d(feet.out) <= d(feet.in);
+});
+
+const HEAD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 900" width="1240" height="900">';
+const defs = `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9ece6"/><stop offset="1" stop-color="#f5f1e7"/></linearGradient><filter id="soft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="6"/></filter><filter id="soft2" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.5"/></filter></defs>`;
+const files = {};
+files['assets/base-far.svg'] = [HEAD, defs, out(by[13]), `<g filter="url(#soft)">${out(by[15])}</g>`, `<g filter="url(#soft2)">${out(by[17])}</g>`, join(range(18, 21)), join(shadows), join(range(22, 161)), join(far), ...walls.filter(w => w.kind === 'far').map(w => join(w.ids)), '</svg>'].join('\n');
+files['assets/near-trees.svg'] = [HEAD, join(near), '</svg>'].join('\n');
+files['assets/objects.svg'] = [HEAD,
+  ...Object.entries(OBJ).map(([id, o]) => `<g id="obj-${id}">${o.ground ? `<g data-part="ground">\n${join(o.ground)}\n</g>` : ''}<g data-part="upright">\n${join(o.upright)}\n</g></g>`),
+  `<g id="gate">\n${join(range(6135, 6197))}\n</g>`,
+  ...walls.filter(w => w.kind !== 'far').map(w => `<g class="wall" data-kind="${w.kind}" data-line="${w.line.join(' ')}">\n${join(w.ids)}\n</g>`),
+  '</svg>'].join('\n');
+for (const [f, t] of Object.entries(files)) { const s = document.createElement('script'); s.type = 'text/plain'; s.dataset.file = f; s.textContent = '\n' + t + '\n'; document.body.append(s); }
+host.remove(); document.title = 'done';
+</script></body>

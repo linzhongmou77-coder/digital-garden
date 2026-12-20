@@ -1,0 +1,4 @@
+# 只留在本机：参考图原稿、截图、工具设置
+reference/
+docs/
+.claude/

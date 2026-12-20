@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8"><title>图鉴样张</title>
+<style>
+body { margin: 0; padding: 10px; background: #b2c08a; font: 13px/1.3 "Microsoft YaHei", sans-serif; color: #24231f; }
+.row { display: flex; align-items: flex-end; gap: 6px; border-top: 1px solid #94a46c; padding: 3px 0; }
+.row b { width: 62px; } figure { margin: 0; text-align: center; font-size: 11px; }
+</style>
+<body></body>
+<script type="module">
+import { SPECIES, STAGE_NAMES } from '../config/species.js';
+import { drawPlant, growthAtStage, fullGrowth } from '../src/plants.js';
+// 只用来检查通用函数的各种树形，不进图鉴
+const green = ['#3a5235', '#4c6a44', '#6f8f5c'], four = { spring: ['#5d7f42', '#7ba058', '#a6c67c'], summer: green, autumn: ['#a3481f', '#cf6a2c', '#ec9a4b'], winter: green };
+const pink = [{ id: 'p', name: '粉', color: '#d05a7a', mass: ['#c27186', '#e59aad', '#f5c9d4'] }];
+const DEMO = [
+  { name: '圆·满树花', form: 'round', h: 80, w: 92, asp: 0.78, trunk: 6, deciduous: true, bloom: [4], flower: { style: 'mass', size: 1.6, count: 30 } },
+  { name: '伞形', form: 'umbrella', h: 70, w: 90, trunk: 5, deciduous: true }, { name: '塔形', form: 'tower', h: 88, w: 44, trunk: 4 },
+  { name: '垂枝', form: 'weeping', h: 78, w: 74, trunk: 5, deciduous: true }, { name: '丛生', form: 'clump', h: 26, w: 42, trunk: 2.5, bloom: [4], flower: { style: 'dot', size: 1.8, count: 26 } },
+  { name: '藤本', form: 'vine', h: 24, w: 70, trunk: 2, fruit: { months: [10], color: '#c94b2c', size: 1.8, count: 14 } },
+].map((d, i) => ({ id: 'demo' + i, stages: [20, 40, 60], leaf: d.deciduous ? four : green, variants: pink, ...d }));
+const cell = (s, o, label) => { const { svg, box } = drawPlant(s, o), z = +new URLSearchParams(location.search).get('z') || 1.7; return `<figure><svg viewBox="${box[0]} ${box[1]} ${box[2] - box[0]} ${box[3] - box[1]}" width="${(box[2] - box[0]) * z}" height="${(box[3] - box[1]) * z}">${svg}</svg><br>${label}</figure>`; };
+const months = { 春: 4, 夏: 7, 秋: 10, 冬: 1 }, only = new URLSearchParams(location.search).get('set');
+const rows = (only === 'forms' ? DEMO : SPECIES.filter(s => !s.soon && (!only || only.split(',').includes(s.id) || only === s.cat))).map(s => {
+  const full = fullGrowth(s);
+  return `<div class="row"><b>${s.name}</b>${s.stages ? [0, 1, 2, 3].map(i => cell(s, { growth: growthAtStage(s, i), month: s.bloom?.[0] || 6, seed: 'a' }, (s.stageNames || STAGE_NAMES)[i])).join('') + '<span style="width:14px"></span>' + Object.entries(months).map(([n, m]) => cell(s, { growth: full, month: m, seed: 'a' }, n)).join('') : ''}`
+    + (s.variants?.length > 1 ? '<span style="width:14px"></span>' + s.variants.map((v, i) => cell(s, { growth: full, month: s.bloom?.[0] || 6, variant: v.id, seed: 'v' + i }, v.name)).join('') : '') + '</div>';
+});
+document.body.innerHTML = rows.join('');
+document.title = '样张好了';
+</script>

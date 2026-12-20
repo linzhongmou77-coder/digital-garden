@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>数字庭院</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 15Q11 12 16 5q5 7 13 10l-4 2H7z' fill='%23925143'/><path d='M8 17h16v10H8z' fill='%23dfdacf'/><path d='M14 20h4v7h-4z' fill='%237a3a24'/></svg>">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="数字庭院">
+<meta name="theme-color" content="#f5f1e7">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<div id="app" data-mode="daily">
+  <header>
+    <h1>数字庭院</h1>
+    <nav id="modes" class="seg" aria-label="模式">
+      <button type="button" data-mode="daily" aria-pressed="true">日常</button>
+      <button type="button" data-mode="garden" aria-pressed="false" >园艺</button>
+      <button type="button" data-mode="layout" aria-pressed="false">布局</button>
+    </nav>
+  </header>
+  <main>
+    <div id="stage" role="application" aria-label="庭院鸟瞰图"></div>
+    <p id="loading">正在打开庭院……如果一直停在这里，请用「启动.cmd」打开，不要直接双击 index.html。</p>
+    <div id="zoom">
+      <button type="button" data-z="1.3" aria-label="放大">＋</button>
+      <button type="button" data-z="0.77" aria-label="缩小">－</button>
+      <button type="button" data-z="fit" aria-label="看全庭院">全景</button>
+    </div>
+    <section id="atlas" aria-label="图鉴" hidden></section>
+    <div id="dock">
+      <div id="card" hidden></div>
+      <div id="toolbar" role="toolbar" aria-label="编辑工具" hidden></div>
+    </div>
+    <div id="toast" role="status"></div>
+    <dialog id="ask"><p></p><form method="dialog"><button value="no"></button><button value="yes" class="primary"></button></form></dialog>
+  </main>
+  <aside id="panel" aria-label="清单"></aside>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

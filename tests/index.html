@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8"><title>测试</title>
+<body style="font:15px/1.6 sans-serif;margin:24px"><h1>几何与摆放测试</h1><ol id="out"></ol>
+<script type="module">
+import * as G from '../src/geometry.js';
+import { checkObject, depthSort, solidsOf, footprintOf, segInGarden, checkPlant, nearestFree, displaced, carryAquatics } from '../src/placement.js';
+import { SPEC, stageOf, fullGrowth, drawPlant, describe, inBloom } from '../src/plants.js';
+import { monthsText } from '../src/season.js';
+import { computeGain, applyGain, nextUnlock } from '../src/tasks.js';
+import { normalize } from '../src/state.js';
+import { PLANTING } from '../config/planting.js';
+import { SPECIES, CATEGORIES } from '../config/species.js';
+import { pathsMarkup } from '../src/paths.js';
+import { OBJECTS } from '../config/objects.js';
+import { ORIGINAL_PATHS, ORIGINAL_PAVINGS } from '../config/original-layout.js';
+
+const layout = () => ({ objects: OBJECTS.map(o => ({ id: o.id, x: o.anchor[0], y: o.anchor[1], flip: false })), paths: ORIGINAL_PATHS, pavings: ORIGINAL_PAVINGS, showInnerWalls: true });
+const results = [];
+const test = (name, f) => { let err = ''; try { const r = f(); if (r !== true) err = JSON.stringify(r) ?? 'undefined'; } catch (e) { err = e.message; } results.push({ name, err }); };
+const near = (p, q, e = 0.01) => G.dist(p, q) < e;
+const allOrtho = n => n.slice(1).every((x, i) => G.segAxis(n[i], x));
+
+test('主轴坐标往返', () => near(G.fromAxes(G.toAxes([700, 400])), [700, 400]));
+test('原小径都沿主轴', () => { const bad = ORIGINAL_PATHS.filter(p => !allOrtho(p.nodes)).map(p => p.id); return bad.length ? bad : true; });
+for (const o of layout().objects) test('原位置合法：' + o.id, () => checkObject(layout(), o) ?? true);
+test('原小径都在院内', () => { const bad = ORIGINAL_PATHS.filter(p => !p.nodes.every((n, i) => !i || segInGarden(p.nodes[i - 1], n))).map(p => p.id); return bad.length ? bad : true; });
+test('移到外墙外被拒绝', () => checkObject(layout(), { id: 'hex-pavilion', x: 200, y: 600, flip: false }) === '超出外墙了');
+test('压到主楼被拒绝', () => checkObject(layout(), { id: 'hex-pavilion', x: 660, y: 560, flip: false }) === '和主楼重叠了');
+test('完全落在别的占地里面也算重叠', () => G.polysOverlap([[10, 10], [12, 10], [12, 12], [10, 12]], [[0, 0], [50, 0], [50, 50], [0, 50]]));
+test('贴边不算重叠', () => !G.polysOverlap([[0, 0], [10, 0], [10, 10], [0, 10]], [[10, 0], [20, 0], [20, 10], [10, 10]]));
+test('内墙隐藏后不再阻挡', () => {
+  const L = layout(), p = { id: 'hex-pavilion', x: 790, y: 345, flip: false };
+  L.objects = L.objects.filter(o => o.id === 'hex-pavilion');
+  const a = checkObject(L, p); L.showInnerWalls = false; const b = checkObject(L, p);
+  return (a === '和内墙重叠了' && b === null) || [a, b];
+});
+test('紫藤廊架 12 根柱脚、池边紫藤架 10 根', () => solidsOf({ id: 'wisteria-gallery', x: 0, y: 0 }).length === 12 && solidsOf({ id: 'pond-wisteria', x: 0, y: 0 }).length === 10);
+test('翻转以基准点为轴', () => near(footprintOf({ id: 'main-house', x: 664, y: 560, flip: true })[0][0], [2 * 664 - 540.5, 535.1]));
+test('直角转折与主轴平行', () => { const p = [700, 700], q = [600, 750], c = G.elbow(p, q, 'a'); return G.segAxis(p, c) === 'b' && G.segAxis(c, q) === 'a'; });
+test('拖动节点后仍保持直角', () => allOrtho(G.dragNodeOrtho(ORIGINAL_PATHS[0].nodes, 2, [880, 780])));
+test('新节点拐折后仍是直角', () => { const [a, b] = [[804.6, 468.1], [899.6, 450.6]]; return allOrtho([a, ...G.jogNode(a, b, [850, 480]), b]); });
+test('遮挡：楼前的点在前、楼后的点在后', () => {
+  const it = (key, x, y) => ({ key, polys: [[[x, y], [x + 0.1, y]]], box: [x - 20, y - 60, x + 20, y] });
+  const o = depthSort([it('front', 600, 645), { key: 'house', polys: footprintOf(layout().objects[0]), box: [480, 360, 860, 640] }, it('back', 800, 495)]).map(i => i.key).join();
+  return o === 'back,house,front' || o;
+});
+test('沿主轴延长线求交点', () => near(G.lineHitsSeg([0, 5], [1, 0], [10, 0], [10, 10]), [10, 5]) && G.lineHitsSeg([0, 15], [1, 0], [10, 0], [10, 10]) === null && near(G.lineHitsSeg([2, 0], [0, 1], [0, 4], [8, 8]), [2, 5]));
+test('描边都画在路面之前', () => { const m = pathsMarkup(ORIGINAL_PATHS, []); return m.lastIndexOf('stroke="#a9a08b"') < m.indexOf('stroke="#e2dccd"'); });
+
+// ---- 第二阶段 ----
+const at = (species, x, y, o) => ({ id: 't', species, x, y, growth: 0, ...o });
+for (const [s, x, y] of PLANTING) test(`推荐位置可种：${SPEC[s].name} ${x},${y}`, () => checkPlant(layout(), PLANTING.filter(p => p[1] !== x).map(([a, b, c], i) => at(a, b, c, { id: 'o' + i })), at(s, x, y)) ?? true);
+test('图鉴编号不重复、分类正确', () => new Set(SPECIES.map(s => s.id)).size === SPECIES.length && SPECIES.every(s => CATEGORIES.includes(s.cat)));
+test('起始可用的是说好的五种', () => SPECIES.filter(s => !s.unlock).map(s => s.name).join('、') === '山茶、桂花、竹丛、石灯、景观石');
+test('不能种在墙外、小径、主楼、铺地、水里', () => { const r = [[300, 600], [757, 752], [660, 560], [710, 670], [860, 650]].map(([x, y]) => checkPlant(layout(), [], at('camellia', x, y))); return (r.every(Boolean) && /外墙/.test(r[0]) && r[1] === '这里是小径' && /主楼/.test(r[2]) && r[3] === '这里是铺地' && /锦鲤池/.test(r[4])) || r; });
+test('小品可以摆在铺地上，植物不行', () => checkPlant(layout(), [], at('lantern', 700, 690)) === null && !!checkPlant(layout(), [], at('camellia', 700, 690)));
+test('水生植物只能在水面，不能在桥上', () => { const r = [[850, 675], [600, 760], [880, 692]].map(([x, y]) => checkPlant(layout(), [], at('lotus', x, y))); return (r[0] === null && !!r[1] && !!r[2]) || r; });
+test('两株不能叠在一起', () => checkPlant(layout(), [at('camellia', 600, 780, { id: 'a' })], at('osmanthus', 603, 781)) === '离山茶太近了');
+test('挪到最近空位后合法', () => { const q = nearestFree(layout(), [], at('bamboo', 660, 560)); return (q && checkPlant(layout(), [], q) === null) || q; });
+test('布局压到的植物会被找出来', () => { const L = layout(); Object.assign(L.objects.find(o => o.id === 'hex-pavilion'), { x: 600, y: 775 }); return displaced(L, [at('camellia', 600, 775), at('osmanthus', 480, 720)]).length === 1; });
+test('水生植物跟着水池移动和翻转', () => { const A = layout(), B = layout(); Object.assign(B.objects.find(o => o.id === 'koi-pond'), { x: 800, y: 700, flip: true }); const [g] = carryAquatics(A, B, [at('lotus', 850, 675, { parent: 'koi-pond' })]); return (near([g.x, g.y], [812, 706]) && checkPlant(B, [], g) === null) || [g, checkPlant(B, [], g)]; });
+test('生长阶段边界', () => [0, 19, 20, 59, 60, 119, 120].map(g => stageOf(SPEC.camellia, g)).join('') === '0011223');
+test('只在花期且长成才开花', () => inBloom(SPEC.camellia, 120, 1) && !inBloom(SPEC.camellia, 120, 7) && !inBloom(SPEC.camellia, 119, 1));
+test('花期文字', () => [monthsText([12, 1, 2, 3]), monthsText([9, 10]), monthsText([5]), monthsText([4, 10])].join('|') === '12–3 月|9–10 月|5 月|4、10 月' || monthsText([12, 1, 2, 3]));
+test('进度说明', () => describe(at('camellia', 0, 0, { growth: 5 }), 7).text === '幼苗，再 15 养分到小树，花期 12–3 月' || describe(at('camellia', 0, 0, { growth: 5 }), 7).text);
+test('同一株每次画出来一样，换季不变形', () => { const o = { growth: 120, seed: 'k' }, a = drawPlant(SPEC.osmanthus, { ...o, month: 6 }).svg, b = drawPlant(SPEC.osmanthus, { ...o, month: 1 }).svg, bare = s => s.replace(/#[0-9a-f]{6}/g, ''); return a === drawPlant(SPEC.osmanthus, { ...o, month: 6 }).svg && bare(a) === bare(b); });
+test('所有已开放品种、阶段、月份都能画', () => { for (const s of SPECIES.filter(x => !x.soon)) for (let m = 1; m <= 12; m++) for (const g of [0, 10, 33, 70, fullGrowth(s)]) { const d = drawPlant(s, { growth: g, month: m, seed: 'z' }); if (!d.svg || /NaN|undefined/.test(d.svg + d.box + d.r)) return [s.id, m, g]; } return true; });
+
+// ---- 第三阶段 ----
+const pl = (id, species, growth = 0) => ({ id, species, x: 0, y: 0, growth }), st = (garden, n = {}) => ({ garden, nutrients: { reserve: 40, total: 0, targetId: null, lastFed: null, ...n } });
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b) || a;
+test('没有植物时全部进储备', () => eq(computeGain(st([]), 10), { amount: 10, reserve: 10, fed: [] }));
+test('只有石灯时也全部进储备', () => eq(computeGain(st([pl('a', 'lantern')]), 10), { amount: 10, reserve: 10, fed: [] }));
+test('一半储备一半生长，一次给一株', () => eq(computeGain(st([pl('a', 'camellia'), pl('b', 'osmanthus')]), 10), { amount: 10, reserve: 5, fed: [{ id: 'a', n: 5 }] }));
+test('轮到上次的下一株', () => computeGain(st([pl('a', 'camellia'), pl('b', 'osmanthus')], { lastFed: 'a' }), 10).fed[0].id === 'b' && computeGain(st([pl('a', 'camellia'), pl('b', 'osmanthus')], { lastFed: 'b' }), 10).fed[0].id === 'a');
+test('指定后只给那一株', () => computeGain(st([pl('a', 'camellia'), pl('b', 'osmanthus')], { lastFed: 'a', targetId: 'a' }), 10).fed[0].id === 'a');
+test('长满后多出来的给下一株', () => eq(computeGain(st([pl('a', 'camellia', 118), pl('b', 'osmanthus')]), 10).fed, [{ id: 'a', n: 2 }, { id: 'b', n: 3 }]));
+test('都长满后多出来的回到储备', () => eq(computeGain(st([pl('a', 'camellia', 118)]), 10), { amount: 10, reserve: 8, fed: [{ id: 'a', n: 2 }] }));
+test('养分不多不少', () => { for (const a of [10, 15, 7]) for (const g of [0, 50, 117, 120]) { const r = computeGain(st([pl('a', 'camellia', g), pl('b', 'bamboo', 89)]), a); if (r.reserve + r.fed.reduce((s, f) => s + f.n, 0) !== a) return [a, g, r]; } return true; });
+test('加上再收回等于没动', () => { const s = st([pl('a', 'camellia', 30)]), b = JSON.stringify(s), g = computeGain(s, 15); applyGain(s, g, 1); const mid = JSON.stringify(s) !== b; applyGain(s, g, -1); return mid && JSON.stringify(s) === b; });
+test('下一个解锁跳过还没画的', () => nextUnlock(150).id === 'crabapple' && nextUnlock(99999) === null);
+const good = () => ({ version: 1, layout: layout(), garden: [{ ...pl('a', 'camellia', 30), flip: true, variant: 'pink', name: '<b>x</b>', parent: null, paid: 10 }], tasks: [{ id: 't1', type: 'habit', title: '喝水', doneDates: ['2026-12-20'], createdAt: '2026-12-01', doneAt: null, gain: null }], nutrients: { reserve: 7, total: 90, targetId: 'a', lastFed: null } });
+test('存档往返不丢东西', () => { const a = normalize(good()), b = normalize(JSON.parse(JSON.stringify(a))); return (JSON.stringify(a) === JSON.stringify(b) && a.garden[0].growth === 30 && a.tasks[0].title === '喝水' && a.nutrients.reserve === 7 && a.layout.paths.length === 10 && a.layout.pavings.length === 3) || a; });
+test('储备为 0 时不会变回开局值', () => { const g = good(); g.nutrients.reserve = 0; return normalize(g).nutrients.reserve === 0; });
+test('不是备份的文件会被拒绝', () => [null, {}, [], { version: 2 }, { version: 1 }, 'x'].every(x => { try { normalize(x); return false; } catch { return true; } }));
+test('备份里的坏数据被剔除', () => { const g = good(); g.garden.push({ id: '"><img src=x>', species: 'camellia', x: 1, y: 1 }, { id: 'ok', species: 'camellia', x: 'NaN', y: 1 }); g.layout.paths.push({ id: 'p9', width: 'huge', material: 'slab', nodes: [[0, 0], [1, 1]] }, { id: 'p8', width: 'main', material: 'slab', nodes: [[0, '1'], [1, 1]] }); g.tasks.push({ id: 't2', type: 'x', title: 'a' }); const n = normalize(g); return n.garden.length === 1 && n.layout.paths.length === 10 && n.tasks.length === 1; });
+
+out.innerHTML = results.map(r => `<li style="color:${r.err ? '#a33a2e' : '#2f6b4f'}">${r.err ? '✗' : '✓'} ${r.name} ${r.err}</li>`).join('');
+document.title = results.some(r => r.err) ? 'FAIL' : 'PASS';
+window.results = results;
+</script>
