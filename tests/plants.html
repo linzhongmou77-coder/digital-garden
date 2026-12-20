@@ -22,8 +22,8 @@ const cell = (s, o, label) => { const { svg, box } = drawPlant(s, o), z = +new U
 const months = { 春: 4, 夏: 7, 秋: 10, 冬: 1 }, only = new URLSearchParams(location.search).get('set');
 const rows = (only === 'forms' ? DEMO : SPECIES.filter(s => !s.soon && (!only || only.split(',').includes(s.id) || only === s.cat))).map(s => {
   const full = fullGrowth(s);
-  return `<div class="row"><b>${s.name}</b>${s.stages ? [0, 1, 2, 3].map(i => cell(s, { growth: growthAtStage(s, i), month: s.bloom?.[0] || 6, seed: 'a' }, (s.stageNames || STAGE_NAMES)[i])).join('') + '<span style="width:14px"></span>' + Object.entries(months).map(([n, m]) => cell(s, { growth: full, month: m, seed: 'a' }, n)).join('') : ''}`
-    + (s.variants?.length > 1 ? '<span style="width:14px"></span>' + s.variants.map((v, i) => cell(s, { growth: full, month: s.bloom?.[0] || 6, variant: v.id, seed: 'v' + i }, v.name)).join('') : '') + '</div>';
+  return `<div class="row"><b>${s.name}</b>${s.stages ? [0, 1, 2, 3].map(i => cell(s, { growth: growthAtStage(s, i), month: s.bloom?.[0] || 6, seed: 'a' }, (s.stageNames || STAGE_NAMES)[i])).join('') + '<span style="width:14px"></span>' + Object.entries(months).map(([n, m]) => cell(s, { growth: full, month: m, seed: 'a' }, n)).join('') : s.variants?.length > 1 ? '' : cell(s, { month: s.bloom?.[0] || s.seen?.[0] || 6, seed: 'a' }, '')}`
+    + (s.variants?.length > 1 ? '<span style="width:14px"></span>' + s.variants.map((v, i) => cell(s, { growth: full, month: s.bloom?.[0] || s.seen?.[0] || 6, variant: v.id, seed: 'v' + i }, v.name)).join('') : '') + '</div>';
 });
 document.body.innerHTML = rows.join('');
 document.title = '样张好了';

@@ -50,7 +50,9 @@ export async function initScene(root) {
       if (k === 'upright') boxes[def.id] = bb(g);
     }
   }
-  el('path', { class: 'flow', d: 'M499.6,394 Q501.9,444.5 496.6,483', fill: 'none', stroke: '#fff', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-dasharray': '6 10' }, parts.rockery.upright);
+  // 锦鲤游在水面和桥面之间
+  const pond = parts['koi-pond']; pond.fish = el('g', {}); pond.ground.insertBefore(pond.fish, pond.ground.children[3]);
+  L.flow = el('path', { class: 'flow', d: 'M499.6,394 Q501.9,444.5 496.6,483', fill: 'none', stroke: '#fff', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-dasharray': '6 10' }, parts.rockery.upright);
   const gate = el('g', { 'data-fixed': '正门' }, L.sorted); gate.append(...take(doc.getElementById('gate')).childNodes);
   fixed.push({ key: 'gate', el: gate, polys: [GATE], box: bb(gate) });
   doc.querySelectorAll('.wall').forEach((w, i) => {
@@ -72,8 +74,9 @@ function plantPart(g, month) {
   if (!p) plants.set(g.id, p = { el: el('g', { 'data-plant': g.id, class: 'plant' }) });
   // 小东西补一块透明的点击范围，手指也点得中
   p.el.innerHTML = `<ellipse cx="0" cy="-6" rx="12" ry="11" fill="transparent"/><g class="body">${d.svg}</g>`;
-  return Object.assign(p, { key, box: d.box, r: d.r });
+  return Object.assign(p, { key, box: d.box, r: d.r, line: d.line, act: p.el.querySelector('.act') });
 }
+export const liveParts = () => garden.map(g => ({ g, spec: SPEC[g.species], ...plants.get(g.id) })).filter(x => x.el);
 export const plantBox = id => plants.get(id)?.box;
 
 export function drawObjects(layout, nextGarden = garden) {
@@ -94,16 +97,25 @@ export function drawObjects(layout, nextGarden = garden) {
     if (!SPEC[g.species] || SPEC[g.species].soon) continue; // 图鉴里删掉或还没画好的品种：存档保留，只是不画
     const p = plantPart(g, month), [x0, y0, x1, y1] = p.box;
     alive.add(g.id);
-    p.el.setAttribute('transform', `translate(${g.x} ${g.y}) scale(${g.flip ? -1 : 1} 1)`);
+    const spec = SPEC[g.species], k = g.flip ? -1 : 1, pond = spec.pond && layout.objects.find(o => o.id === spec.pond && o.id === g.parent);
+    // 换算到水池自己的坐标：水池移动、翻转时鱼跟着走
+    p.pond = pond; p.local = pond && [DEF[pond.id].anchor[0] + (g.x - pond.x) * (pond.flip ? -1 : 1), DEF[pond.id].anchor[1] + g.y - pond.y];
+    const under = spec.under && pond;
+    p.el.setAttribute('transform', `translate(${under ? p.local.join(' ') : `${g.x} ${g.y}`}) scale(${k} 1)`);
     p.el.classList.toggle('bad', !!g.bad); p.el.classList.toggle('ghost', !!g.ghost);
-    items.push({ key: g.id, el: p.el, polys: [[[g.x - 2, g.y], [g.x + 2, g.y]]], box: [g.x - Math.max(-x0, x1), g.y + y0, g.x + Math.max(-x0, x1), g.y + y1] });
+    if (under) { if (p.el.parentNode !== parts[pond.id].fish) parts[pond.id].fish.append(p.el); continue; }
+    const base = p.line ? p.line.map(([x, y]) => [g.x + x * k, g.y + y]) : [[g.x - 2, g.y], [g.x + 2, g.y]];
+    items.push({ key: g.id, el: p.el, polys: [base], box: [g.x - Math.max(-x0, x1), g.y + y0, g.x + Math.max(-x0, x1), g.y + y1] });
     sh += `<ellipse cx="${(g.x + p.r * 0.75).toFixed(1)}" cy="${(g.y + 0.8).toFixed(1)}" rx="${(p.r * 1.05).toFixed(1)}" ry="${(p.r * 0.52).toFixed(1)}"/>`;
   }
   for (const [id, p] of plants) if (!alive.has(id)) { p.el.remove(); plants.delete(id); }
   L.shadows.innerHTML = sh;
   fixed.forEach(f => { if (f.inner) f.el.style.display = layout.showInnerWalls ? '' : 'none'; });
   const order = depthSort(items), key = order.map(o => o.key).join();
-  if (key !== lastOrder) { lastOrder = key; L.sorted.append(...order.map(o => o.el)); }
+  if (key !== lastOrder) { // 只移动位置变了的元素，其余不碰，免得整个庭院重绘
+    lastOrder = key;
+    for (let i = order.length - 1, next = null; i >= 0; i--) { const e = order[i].el; if (e.parentNode !== L.sorted || e.nextSibling !== next) L.sorted.insertBefore(e, next); next = e; }
+  }
 }
 
 export function drawPaths(layout) {

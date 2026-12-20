@@ -111,11 +111,12 @@ aside form { display: flex; gap: 6px; margin-top: 8px; }
 #atlas .short { color: var(--red); }
 #atlas .locked svg { opacity: .45; }
 .flow { opacity: .75; }
-[data-mode="daily"] .flow { animation: flow 2.4s steps(14) infinite; }
+[data-mode="daily"] .away { display: none; }
+[data-edit] .away { opacity: .4; }
+#atlas .item svg.wet { background: #6f9ea0; }
 .petal { opacity: 0; animation: petal 8s linear infinite; }
 .plant.pulse .body { animation: sprout 1.1s ease-out; }
 .gain { fill: #fff; stroke: var(--green); stroke-width: 3px; paint-order: stroke; font: 700 13px var(--sans); text-anchor: middle; animation: rise 1.6s ease-out forwards; }
-@keyframes flow { to { stroke-dashoffset: -64; } }
 @keyframes petal { 0% { transform: none; opacity: 0; } 12% { opacity: .95; } 80% { opacity: .95; } 100% { transform: translate(var(--dx), var(--dy)) rotate(300deg); opacity: 0; } }
 @keyframes sprout { 0% { transform: scale(.94, .9); } 45% { transform: scale(1.05, 1.08); } 100% { transform: none; } }
 @keyframes rise { 0% { transform: translateY(6px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }

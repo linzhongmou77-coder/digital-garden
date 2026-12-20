@@ -26,7 +26,7 @@ iPad：用 Safari 打开网址，点「分享」→「添加到主屏幕」，�
 
 ## 加一个新品种
 
-植物都已经画好；小品里还有 5 种、小动物 4 种只占了位。要加新品种，在 `config/species.js` 的 `SPECIES` 里加一段，或把占位的那一条换成完整参数。以桃为例：
+在 `config/species.js` 的 `SPECIES` 里加一段就行。以桃为例：
 
 ```js
 {
@@ -38,10 +38,11 @@ iPad：用 Safari 打开网址，点「分享」→「添加到主屏幕」，�
 }
 ```
 
-每个参数的意思写在该文件开头。改完打开 <http://localhost:5173/tests/plants.html> 看各阶段和四季的样子；加上 `?set=peach,pear` 只看某几种，`?set=forms` 看六种树形。通用函数画不好的，在 `src/plants-special.js` 加一个函数，再用 `draw` 指定。
+每个参数的意思写在该文件开头。改完打开 <http://localhost:5173/tests/plants.html> 看各阶段和四季的样子；加上 `?set=peach,pear` 只看某几种，`?set=forms` 看六种树形。通用函数画不好的，在 `src/plants-special.js`（植物）或 `src/ornaments.js`（小品、小动物）加一个函数，再用 `draw` 指定；小动物怎么动由 `move` 指定，动法在 `src/ambient.js`。
 
 ## 测试
 
+- 一次跑完下面两套：打开 <http://localhost:5173/tests/run.html>
 - 几何与摆放规则：打开 <http://localhost:5173/tests/>
 - 操作回归：打开 <http://localhost:5173/?test>，在控制台运行
   `import('/tests/drive.js').then(m => m.run()).then(console.log)`。`?test` 使用独立存档，不会碰到你的庭院

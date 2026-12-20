@@ -4,7 +4,7 @@
 <script type="module">
 const f = document.getElementById('f');
 await new Promise(r => { const t = setInterval(() => { if (f.contentDocument?.querySelector('[data-ready]')) { clearInterval(t); r(); } }, 20); });
-const w = f.contentWindow, R = await w.eval("import('./src/render.js')"), St = await w.eval("import('./src/state.js')");
+const w = f.contentWindow, R = await w.eval("import('../src/render.js')"), St = await w.eval("import('../src/state.js')");
 f.contentDocument.querySelector('[data-mode=layout]').click();
 const L = structuredClone(St.getState().layout), raf = () => new Promise(r => w.requestAnimationFrame(r));
 async function run(step, n = 120) {
@@ -18,12 +18,18 @@ const drag = i => { L.objects[0].x += i % 2 ? 3 : -3; R.drawObjects(L); }, res =
 // ?plants=150 时先种满，再量拖建筑和拖植物
 const want = +new URLSearchParams(location.search).get('plants') || 0;
 if (want) {
-  const P = await w.eval("import('./src/placement.js')"), kinds = ['camellia', 'osmanthus', 'bamboo', 'lantern', 'stone'], g = [];
-  for (let y = 300; y < 850 && g.length < want; y += 13) for (let x = 120; x < 1130 && g.length < want; x += 17) { const p = St.newPlant(kinds[g.length % 5], x, y, { growth: 120 }); if (!P.checkPlant(L, g, p)) g.push(p); }
+  // 位置固定，不受种植规则影响，前后版本才能对比；?gap=14 更密
+  const G = await w.eval("import('../src/geometry.js')"), C = await w.eval("import('../config/scene.js')"), gap = +new URLSearchParams(location.search).get('gap') || 26, kinds = ['camellia', 'osmanthus', 'bamboo', 'lantern', 'stone'], g = [];
+  for (let y = 560; y < 850 && g.length < want; y += gap * 0.6) for (let x = 400; x < 930 && g.length < want; x += gap) if (G.pointInPoly([x, y], C.OUTER_WALL)) g.push(St.newPlant(kinds[g.length % 5], x, y, { growth: 120, id: 'perf' + g.length }));
   R.draw(L, g); res.plants = g.length;
   const one = i => { g[0] = { ...g[0], x: g[0].x + (i % 2 ? 3 : -3) }; R.drawObjects(L, g); };
   const t0 = performance.now(); for (let i = 0; i < 20; i++) one(i); res.scriptMs = +((performance.now() - t0) / 20).toFixed(2);
   res.dragPlant = await run(one);
+  // 日常模式：小动物和瀑布在动时的帧间隔
+  for (const [k, x, y, pond] of [['koi', 850, 675, 1], ['koi', 840, 640, 1], ['koi', 890, 705, 1], ['koi', 870, 640, 1], ['ducks', 852, 668, 1], ['turtle', 893, 700, 1], ['cat', 700, 690], ['cat', 757, 752], ['sparrow', 720, 650], ['butterfly', 600, 760], ['butterfly', 500, 700], ['egret', 560, 790]]) g.push(St.newPlant(k, x, y, { parent: pond ? 'koi-pond' : null }));
+  f.contentDocument.querySelector('[data-act=done]').click(); R.draw(L, g); await run(() => {}, 30);
+  const moves = () => f.contentDocument.querySelector('[data-plant] .act').getAttribute('transform'), was = moves(); res.daily = await run(() => {}, 360); res.moving = was !== moves();
+  f.contentDocument.querySelector('[data-mode=layout]').click(); R.draw(L, g);
 }
 for (const k of ['idle', 'drag', 'idle2', 'drag2']) res[k] = await run(k.startsWith('drag') ? drag : () => {});
 R.draw(St.getState().layout, St.getState().garden);

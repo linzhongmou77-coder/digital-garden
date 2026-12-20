@@ -1,7 +1,8 @@
 // 摆放规则：占地、碰撞、外墙边界、前后遮挡
 import { OBJECTS } from '../config/objects.js';
 import { OUTER_WALL, INNER_WALLS, GATE, PATH_WIDTHS } from '../config/scene.js';
-import { SPEC } from './plants.js';
+import { SPEC, variantOf } from './plants.js';
+import { axisOf } from './ornaments.js';
 import { polysOverlap, polyInside, segHitsPoly, columnAt, lerp, pointInPoly, distToPolyEdge, nearestOnSeg, pathPoints, dist } from './geometry.js';
 
 export const DEF = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
@@ -51,29 +52,39 @@ export function segInGarden(p, q, tol = 12) {
 }
 
 // ---------- 植物和小品 ----------
-const touches = (p, P, r) => pointInPoly(p, P) || distToPolyEdge(p, P) < r;
-const onPath = (p, path, r) => { const w = PATH_WIDTHS[path.width].w / 2 + r, P = pathPoints(path.nodes, path.curve); return P.some((q, i) => i && nearestOnSeg(p, P[i - 1], q).d < w); };
+// 绿地上哪里都能种：只有真正被占住的地方不行。region.js 用同一组数画出可种区域。
+export const ROOM = { wall: 1.5, plant: 2, water: 2 }; // 根部离墙线、两株之间、离池岸的最小距离
+const onPath = (p, path) => { const w = PATH_WIDTHS[path.width].w / 2, P = pathPoints(path.nodes, path.curve); return P.some((q, i) => i && nearestOnSeg(p, P[i - 1], q).d < w); };
 export const waterOf = pose => DEF[pose.id].water && place(DEF[pose.id], pose, DEF[pose.id].water);
 export const dryOf = pose => (DEF[pose.id].dry || []).map(P => place(DEF[pose.id], pose, P));
-// 水生植物所在的水池；不在水面上返回 undefined
-export const pondAt = (layout, p, r) => layout.objects.find(o => { const W = waterOf(o); return W && pointInPoly(p, W) && distToPolyEdge(p, W) >= r && !dryOf(o).some(P => touches(p, P, r)); });
+// 种植时不能占的地面：廊架只有柱脚，锦鲤池按池岸和桥面，其余按占地
+export const blockOf = pose => { const d = DEF[pose.id]; return d.shore ? [place(d, pose, d.shore), ...dryOf(pose), ...sortBaseOf(pose)] : solidsOf(pose); };
+const edgeOf = spec => Math.max(ROOM.water, spec.under ? 4 : 0);
+// 所在的水池；不在水面上返回 undefined。桥下可以有鱼，别的水生植物要避开桥面
+export const pondAt = (layout, p, spec) => layout.objects.find(o => { const W = waterOf(o); return W && (!spec.pond || spec.pond === o.id) && pointInPoly(p, W) && distToPolyEdge(p, W) >= edgeOf(spec) && (spec.under || !dryOf(o).some(P => pointInPoly(p, P))); });
+// 竹篱、长凳这类长东西，两头也要站得住
+function feetOf(spec, plant) {
+  const p = [plant.x, plant.y]; if (!spec.span) return [p];
+  const [ax, ay] = axisOf(variantOf(spec, plant.variant)), k = plant.flip ? -1 : 1;
+  return [p, ...[-1, -0.5, 0.5, 1].map(s => [p[0] + ax * k * spec.span * s, p[1] + ay * spec.span * s])];
+}
 
-// 能不能种在这里：null 表示可以，否则返回原因。garden 传空数组就只看布局。
+// 能不能放在这里：null 表示可以，否则返回原因。garden 传空数组就只看布局。
 export function checkPlant(layout, garden, plant) {
-  const spec = SPEC[plant.species], p = [plant.x, plant.y], r = spec.root;
-  if (spec.habitat === 'water') { if (!pondAt(layout, p, r)) return '只能种在水面上'; }
-  else {
-    if (!pointInPoly(p, OUTER_WALL)) return '要种在外墙里面';
-    if (distToPolyEdge(p, OUTER_WALL) < r + 1) return '太靠近外墙了';
-    if (touches(p, GATE, r)) return '挡住正门了';
-    if (layout.showInnerWalls && INNER_WALLS.some(([a, b]) => nearestOnSeg(p, a, b).d < r + 1.5)) return '太靠近内墙了';
-    const o = layout.objects.find(q => footprintOf(q).some(P => touches(p, P, r * 0.8)));
+  const spec = SPEC[plant.species], at = [plant.x, plant.y];
+  if (spec.habitat === 'water') { if (!pondAt(layout, at, spec)) return spec.pond ? `${spec.name}要养在${DEF[spec.pond].name}里` : '只能种在水面上'; }
+  else for (const p of feetOf(spec, plant)) {
+    if (!pointInPoly(p, OUTER_WALL)) return '要放在外墙里面';
+    if (distToPolyEdge(p, OUTER_WALL) < ROOM.wall) return '贴着外墙了';
+    if (pointInPoly(p, GATE)) return '挡住正门了';
+    if (layout.showInnerWalls && INNER_WALLS.some(([a, b]) => nearestOnSeg(p, a, b).d < ROOM.wall)) return '贴着内墙了';
+    const o = layout.objects.find(q => blockOf(q).some(P => pointInPoly(p, P)));
     if (o) return `${DEF[o.id].name}占着这里`;
-    if (layout.paths.some(q => onPath(p, q, r * 0.4))) return '这里是小径';
-    if (!spec.onPaving && layout.pavings.some(v => touches(p, v.points, r * 0.4))) return '这里是铺地';
+    if (!spec.anywhere && layout.paths.some(q => onPath(p, q))) return '这里是小径';
+    if (!spec.anywhere && !spec.onPaving && layout.pavings.some(v => pointInPoly(p, v.points))) return '这里是铺地';
   }
-  const near = garden.find(g => g.id !== plant.id && SPEC[g.species] && dist(p, [g.x, g.y]) < (r + SPEC[g.species].root) * 0.9);
-  return near ? `离${near.name || SPEC[near.species].name}太近了` : null;
+  const near = garden.find(g => g.id !== plant.id && SPEC[g.species] && dist(at, [g.x, g.y]) < ROOM.plant);
+  return near ? `这里已经有${near.name || SPEC[near.species].name}了` : null;
 }
 // 紧挨在建筑或假山背后，会被挡住看不见
 const behind = (layout, { x, y }) => layout.objects.some(o => DEF[o.id].shadow && footprintOf(o).some(P => { const [lo] = columnAt([P], x); return lo >= y - 1 && lo - y < 45; }));

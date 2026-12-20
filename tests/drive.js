@@ -46,9 +46,9 @@ export async function run() {
   // ---- 园艺模式 ----
   const gd = () => JSON.parse(localStorage['digital-garden-test']).garden, pick = id => document.querySelector(`#atlas [data-v=${id}]`).click(), cardText = () => document.querySelector('#card').innerText;
   act('done'); document.querySelector('[data-mode=garden]').click(); await wait(150);
-  act('atlas'); ok('图鉴可选五种，其余占位', document.querySelectorAll('#atlas button.item').length === 5 && document.querySelectorAll('#atlas .locked').length === 32, [document.querySelectorAll('#atlas button.item').length, document.querySelectorAll('#atlas .locked').length]);
+  act('atlas'); ok('图鉴可选五种，其余未解锁', document.querySelectorAll('#atlas button.item').length === 5 && document.querySelectorAll('#atlas .locked').length === 38, [document.querySelectorAll('#atlas button.item').length, document.querySelectorAll('#atlas .locked').length]);
   const n0 = gd().length; pick('camellia'); ok('选好后图鉴收起', document.querySelector('#atlas').hidden);
-  act('variant', 'pink'); await tap([629, 706]); let g = gd().at(-1); ok('吸附到推荐位置，花色正确', gd().length === n0 + 1 && g.x === 626.4 && g.variant === 'pink', g);
+  act('hints'); act('variant', 'pink'); await tap([629, 706]); let g = gd().at(-1); ok('吸附到推荐位置，花色正确', gd().length === n0 + 1 && g.x === 626.4 && g.variant === 'pink', g);
   await tap([757, 752]); ok('小径上不能种', gd().length === n0 + 1 && toast() === '这里是小径', toast());
   ev('pointermove', scr([757, 752])); ok('预览显示不可放', !!document.querySelector('.ring.bad') && !!document.querySelector('.plant.ghost.bad'));
   ev('pointermove', scr([560, 760])); ok('预览显示可放', !!document.querySelector('.ring:not(.bad)') && !!document.querySelector('.plant.ghost:not(.bad)'));
@@ -75,6 +75,15 @@ export async function run() {
   const full = () => JSON.parse(localStorage['digital-garden-test']), N = () => full().nutrients, q = s => document.querySelector(s), { clock } = await import('../src/season.js'), realNow = clock.now;
   const add = (type, title) => { const f = q(`[data-add=${type}]`); f.querySelector('input').value = title; f.requestSubmit(); }, check = i => document.querySelectorAll('#panel .check')[i].click();
   const setN = o => St.mutate({ now: s => Object.assign(s.nutrients, o) }), nextDay = n => { clock.now = () => new Date(Date.now() + n * 864e5); document.dispatchEvent(new Event('visibilitychange')); };
+  // ---- 小品和小动物 ----
+  St.commit(s => { s.garden = []; s.nutrients = { reserve: 900, total: 9000, targetId: null, lastFed: null }; });
+  q('[data-mode=garden]').click(); await wait(100); ok('推荐布局默认关闭', !q('.hint') || (act('hints'), !q('.hint')));
+  act('atlas'); pick('koi'); await tap([600, 760]); ok('锦鲤不能放在草地上', !gd().length && /要养在锦鲤池/.test(toast()), toast()); await tap([850, 675]); ok('锦鲤放进池子，画在桥下', gd().length === 1 && gd()[0].parent === 'koi-pond' && q(`[data-plant="${gd()[0].id}"]`).parentNode.parentNode === q('[data-obj=koi-pond]'), gd()); act('stop');
+  act('atlas'); pick('cat'); await tap([757, 752]); act('stop'); act('atlas'); pick('fence'); await tap([600, 790]); await tap([604, 790]); act('stop'); ok('猫待在小径上，竹篱可以紧挨着', gd().length === 4, [gd(), toast()]);
+  act('atlas'); pick('butterfly'); await tap([650, 760]); act('stop'); ok('冬天蝴蝶在编辑时变淡', !!q('.away')); act('done'); ok('日常里冬天看不到蝴蝶', getComputedStyle(q('.away')).display === 'none');
+  const A = await import('../src/ambient.js'), fish = q(`[data-plant="${gd()[0].id}"] .act`); A.tick(10); const f1 = fish.getAttribute('transform'); A.tick(16); ok('锦鲤会游', f1 !== fish.getAttribute('transform') && /rotate/.test(f1), f1);
+  await tap([757, 746]); ok('点猫看说明', /猫/.test(cardText()) && /小动物，不需要养分/.test(cardText()), cardText());
+  q('[data-mode=layout]').click(); await wait(100); await drag([850, 650], [846, 654]); ok('水池移动时锦鲤跟着', Math.abs(gd()[0].x - 846) < 1.5 && Math.abs(gd()[0].y - 679) < 1.5, [gd()[0], toast()]); act('restore'); act('done');
   St.commit(s => { s.garden = []; s.nutrients = { reserve: 12, total: 0, targetId: null, lastFed: null }; });
   add('habit', '早起 <i>喝水</i>'); add('todo', '修水管'); add('todo', '   '); ok('添加习惯和待办，空白不算', full().tasks.length === 2 && !q('#habits i i'), full().tasks);
   check(0); ok('没有植物时 10 养分全进储备', N().reserve === 22 && N().total === 10, N()); check(0); ok('误点可以取消', N().reserve === 12 && N().total === 0 && !full().tasks[0].doneDates.length, N());

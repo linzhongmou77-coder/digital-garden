@@ -49,7 +49,7 @@ export const layoutUI = {
   }),
 };
 
-const variants = (spec, cur) => !spec.variants || spec.variants.length < 2 ? '' : seg('花色', 'variant', Object.fromEntries(spec.variants.map(v => [v.id, `<span class="swatch" style="background:${v.color2 ? `linear-gradient(90deg, ${v.color} 50%, ${v.color2} 50%)` : v.color}"></span>${v.name}`])), cur || spec.variants[0].id);
+const variants = (spec, cur) => !spec.variants || spec.variants.length < 2 ? '' : seg('样式', 'variant', Object.fromEntries(spec.variants.map(v => [v.id, `<span class="swatch" style="background:${v.color2 ? `linear-gradient(90deg, ${v.color} 50%, ${v.color2} 50%)` : v.color}"></span>${v.name}`])), cur || spec.variants[0].id);
 export const targetButton = (plant, spec, target) => spec.stages && plant.growth < fullGrowth(spec) ? btn('target', '养分只给它', { on: target === plant.id, title: '开启后，生长养分都给这一株，直到它长成' }) : '';
 const infoCard = (title, lines, progress) => `<div class="info"><strong>${esc(title)}</strong>${lines.filter(Boolean).map(l => `<span>${esc(l)}</span>`).join('')}${progress != null ? `<progress value="${progress}" max="1" aria-label="生长进度"></progress>` : ''}</div>`;
 export const showInfo = (title, lines = [], progress, extra = '') => setCard(title ? infoCard(title, lines, progress) + extra : '');
@@ -68,7 +68,7 @@ export const gardenUI = {
     atlas.hidden = !v.atlas;
     if (v.atlas) { const y = atlas.scrollTop; atlas.innerHTML = drawAtlas(v.total, v.reserve); atlas.scrollTop = y; }
     const P = v.placing, s = v.sel;
-    setCard(P ? `<strong>点击庭院种下${P.spec.name}</strong><span>每株 ${P.spec.cost}，储备 ${v.reserve}</span>` + variants(P.spec, P.variant) + btn('flip', '水平翻转', { on: P.flip }) + btn('stop', '种好了', { cls: 'primary' })
+    setCard(P ? `<strong>点一下亮起来的${P.spec.habitat === 'water' ? '水面' : '地方'}，放下${P.spec.name}</strong><span>每次 ${P.spec.cost}，储备 ${v.reserve}</span>` + variants(P.spec, P.variant) + btn('flip', '水平翻转', { on: P.flip }) + btn('stop', '种好了', { cls: 'primary' })
       : v.panel ? '<strong>预览</strong>' + seg('季节', 'season', { now: '今天', ...SEASONS }, v.preview.season || 'now') + seg('生长', 'stage', { now: '实际大小', ...Object.fromEntries(STAGE_NAMES.map((n, i) => ['s' + i, n])) }, v.preview.stage == null ? 'now' : 's' + v.preview.stage)
         : s ? infoCard(s.plant.name ? `${s.plant.name}（${s.species}）` : s.species, [s.text], s.progress) + `<input data-act="rename" maxlength="12" placeholder="起个名字" aria-label="名字" value="${esc(s.plant.name)}">` + variants(s.spec, s.plant.variant) + targetButton(s.plant, s.spec, v.target) + btn('flip', '水平翻转', { on: s.plant.flip }) + btn('remove', '移除', { cls: 'danger' }) : '');
     const previewing = v.preview.season || v.preview.stage != null;

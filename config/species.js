@@ -5,8 +5,7 @@
 //   unlock               累计养分达到多少解锁，0 为一开始就有
 //   cost                 种下要花的养分
 //   stages               长到 小树 / 成树 / 开花 各需要多少养分；不写表示不需要生长（小品）
-//   root                 根部占地半径，用来判断能不能种
-//   soon: true           只占位，还没有画法，图鉴里显示「后续加入」
+//   root                 根部大小，只用来画选中圈和池中留边，不影响陆地上能种多密
 // 形态与颜色（通用绘制函数用）
 //   form                 round 圆 / umbrella 伞 / tower 塔 / weeping 垂枝 / clump 丛生 / vine 藤本
 //   h, w                 成年高度、冠幅；asp 树冠高宽比（默认 1）；trunk 树干粗细
@@ -25,8 +24,6 @@
 
 export const CATEGORIES = ['花木', '乔木与观叶', '水生', '小品', '小动物'];
 export const STAGE_NAMES = ['幼苗', '小树', '成树', '开花'];
-
-const soon = (cat, rows) => rows.map(([id, name, unlock, extra]) => ({ id, name, cat, unlock, soon: true, root: 5, ...extra }));
 
 // 常用叶色，几种植物共用
 const G_SUMMER = ['#3a5235', '#4c6a44', '#6f8f5c'];
@@ -222,7 +219,53 @@ export const SPECIES = [
     variants: [{ id: 'pink', name: '粉', color: '#ec8fae', color2: '#f8cbd8' }, { id: 'white', name: '白', color: '#f4f1e6', color2: '#fffdf8' }],
   },
 
-  // ---- 占位，之后逐个补 ----
-  ...soon('小品', [['steppingstone', '汀步石', 250], ['fence', '竹篱', 1350], ['tableset', '石桌凳', 1950], ['lotusvat', '荷花缸', 3900], ['taihu', '太湖石', 5800]]),
-  ...soon('小动物', [['sparrow', '麻雀', 300], ['koi', '锦鲤', 1100, { habitat: 'water' }], ['turtle', '乌龟', 4400, { habitat: 'water' }], ['egret', '白鹭', 6500]]),
+  // ---- 小品 ----（onPaving：可以摆在铺地上；span：沿主轴方向的半长）
+  {
+    id: 'steppingstone', name: '汀步石', cat: '小品', unlock: 100, cost: 5, root: 6, onPaving: true, flat: true, draw: 'steppingstone',
+    variants: [{ id: 'a', name: '纵向三块', axis: 'a', color: '#ddd6c6' }, { id: 'b', name: '横向三块', axis: 'b', color: '#ddd6c6' }, { id: 'one', name: '单块', color: '#ddd6c6' }],
+  },
+  {
+    id: 'flowerpot', name: '花盆', cat: '小品', unlock: 200, cost: 8, root: 4, onPaving: true, draw: 'flowerpot',
+    leaf: { spring: ['#436237', '#5e8349', '#8cae68'], summer: ['#3a5235', '#4c6a44', '#6f8f5c'], autumn: ['#4a5a36', '#667a47', '#8c9c62'], winter: ['#44513a', '#5b694c', '#7b8868'] },
+    bloom: [3, 4, 5, 6, 7, 8, 9, 10, 11],
+    variants: [{ id: 'red', name: '红', color: '#d1453f' }, { id: 'yellow', name: '黄', color: '#efbf45' }, { id: 'purple', name: '紫', color: '#9272bd' }, { id: 'white', name: '白', color: '#f7f2e8' }],
+  },
+  {
+    id: 'fence', name: '竹篱', cat: '小品', unlock: 350, cost: 8, root: 4, onPaving: true, draw: 'fence', span: 20,
+    variants: [{ id: 'a', name: '纵向', axis: 'a', color: '#b3a462' }, { id: 'b', name: '横向', axis: 'b', color: '#b3a462' }],
+  },
+  {
+    id: 'bench', name: '木长凳', cat: '小品', unlock: 600, cost: 20, root: 6, onPaving: true, draw: 'bench', span: 12,
+    variants: [{ id: 'b', name: '横向', axis: 'b', color: '#a9835a' }, { id: 'a', name: '纵向', axis: 'a', color: '#a9835a' }],
+  },
+  { id: 'tableset', name: '石桌凳', cat: '小品', unlock: 1000, cost: 30, root: 11, onPaving: true, draw: 'tableset' },
+  {
+    id: 'lotusvat', name: '荷花缸', cat: '小品', unlock: 1600, cost: 25, root: 8, onPaving: true, draw: 'lotusvat', bloom: [6, 7, 8],
+    leaf: { spring: ['#55824f', '#6f9d62', '#98bf83'], summer: ['#437046', '#588a54', '#80ac70'], autumn: ['#7c6f3f', '#968652', '#b09f6a'], winter: ['#6f5f45', '#87755a', '#9c8a6c'] },
+    variants: [{ id: 'pink', name: '粉', color: '#ec8fae', color2: '#f8cbd8' }, { id: 'white', name: '白', color: '#f4f1e6', color2: '#fffdf8' }],
+  },
+  { id: 'shishi', name: '惊鹿', cat: '小品', unlock: 2400, cost: 35, root: 9, onPaving: true, draw: 'shishi', move: 'tip' },
+  {
+    id: 'taihu', name: '太湖石', cat: '小品', unlock: 3600, cost: 45, root: 12, onPaving: true, draw: 'taihu',
+    variants: [{ id: 'grey', name: '青灰', color: '#a6a59c', color2: '#8a897f' }, { id: 'warm', name: '暖灰', color: '#b8ac98', color2: '#998c78' }],
+  },
+
+  // ---- 小动物 ----（anywhere：绿地、小径、铺地都能待；pond：只能养在这个水池；under：游在桥下）
+  // move 动法见 src/ambient.js；seen 哪几个月出现，不写就是全年
+  { id: 'sparrow', name: '麻雀', cat: '小动物', unlock: 250, cost: 15, root: 4, anywhere: true, draw: 'sparrow', move: 'hop' },
+  {
+    id: 'butterfly', name: '蝴蝶', cat: '小动物', unlock: 500, cost: 15, root: 2, anywhere: true, draw: 'butterfly', move: 'flutter', seen: [3, 4, 5, 6, 7, 8, 9, 10],
+    variants: [{ id: 'white', name: '白', color: '#fbf8ee', color2: '#a9a796' }, { id: 'yellow', name: '黄', color: '#f3cf55', color2: '#8a6a22' }, { id: 'blue', name: '蓝', color: '#7fb0de', color2: '#2f4a73' }],
+  },
+  {
+    id: 'koi', name: '锦鲤', cat: '小动物', unlock: 800, cost: 20, root: 4, habitat: 'water', pond: 'koi-pond', under: true, draw: 'koi', move: 'swim',
+    variants: [{ id: 'kohaku', name: '红白', color: '#f7f2e8', color2: '#e2542f' }, { id: 'orange', name: '橙', color: '#ee7f35' }, { id: 'gold', name: '金', color: '#f2c24a' }, { id: 'ink', name: '墨', color: '#4a4d52', color2: '#e8e4da' }],
+  },
+  {
+    id: 'cat', name: '猫', cat: '小动物', unlock: 1300, cost: 40, root: 5, anywhere: true, draw: 'cat', move: 'tail',
+    variants: [{ id: 'orange', name: '橘猫', color: '#e7a155', color2: '#c27a2f', stripes: true }, { id: 'calico', name: '三花', color: '#f7f1e4', color2: '#e09a4a', color3: '#4a4540', belly: '#fffaf0' }, { id: 'grey', name: '灰狸', color: '#9b9a94', color2: '#6f6e69', stripes: true }, { id: 'black', name: '黑猫', color: '#45423f', belly: '#5a5652' }],
+  },
+  { id: 'ducks', name: '鸳鸯', cat: '小动物', unlock: 2200, cost: 35, root: 7, habitat: 'water', pond: 'koi-pond', draw: 'ducks', move: 'drift' },
+  { id: 'turtle', name: '乌龟', cat: '小动物', unlock: 3000, cost: 30, root: 5, habitat: 'water', pond: 'koi-pond', draw: 'turtle', move: 'peek' },
+  { id: 'egret', name: '白鹭', cat: '小动物', unlock: 5000, cost: 50, root: 5, anywhere: true, draw: 'egret', move: 'dip' },
 ];

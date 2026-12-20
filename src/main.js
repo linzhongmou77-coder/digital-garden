@@ -8,7 +8,7 @@ import { DEF } from './placement.js';
 import { SPEC, describe } from './plants.js';
 import { currentMonth, dayKey } from './season.js';
 import { toggleTarget } from './tasks.js';
-import { petals } from './ambient.js';
+import { petals, critters } from './ambient.js';
 import * as panel from './panel.js';
 
 const $ = s => document.querySelector(s), app = $('#app');
@@ -44,7 +44,7 @@ function setMode(m) {
   setInset(E ? 76 : 0); fit();
   setHandler(E ? E[0].handler : daily);
   if (E) E[0].enter(E[1]);
-  petals(getState().garden, m === 'daily');
+  petals(getState().garden, m === 'daily'); critters(m === 'daily');
 }
 
 for (const box of [bar, card, atlas]) box.addEventListener('click', e => {
@@ -82,7 +82,7 @@ try {
   setHandler(daily);
   panel.init(r => r.fed.forEach(f => pulse(f.id, `+${f.n}`)));
   subscribe(refresh);
-  petals(getState().garden, true);
+  petals(getState().garden, true); critters(true);
   app.dataset.ready = '1';
 } catch (err) {
   console.error(err);

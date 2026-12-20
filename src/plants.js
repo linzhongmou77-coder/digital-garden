@@ -2,6 +2,8 @@
 import { SPECIES, STAGE_NAMES } from '../config/species.js';
 import { seasonOf, monthsText } from './season.js';
 import { SPECIAL } from './plants-special.js';
+import { ORNAMENTS } from './ornaments.js';
+const DRAW = { ...SPECIAL, ...ORNAMENTS };
 
 export const SPEC = Object.fromEntries(SPECIES.map(s => [s.id, s]));
 export const f1 = v => (Math.round(v * 10) / 10).toString();
@@ -35,7 +37,7 @@ export const variantOf = (spec, id) => spec.variants?.find(v => v.id === id) || 
 export function describe(plant, month) {
   const spec = SPEC[plant.species], names = spec.stageNames || STAGE_NAMES, out = { species: spec.name };
   const bloom = spec.bloom && `花期 ${monthsText(spec.bloom)}`;
-  if (!spec.stages) return { ...out, text: '小品，不需要养分' };
+  if (!spec.stages) return { ...out, text: [`${spec.cat}，不需要养分`, bloom, spec.seen && `${monthsText(spec.seen)}会来`].filter(Boolean).join('，') };
   const s = stageOf(spec, plant.growth), T = thresholds(spec);
   out.progress = Math.min(1, plant.growth / T[2]);
   if (s === 3) out.text = [spec.bloom ? (inBloom(spec, plant.growth, month) ? '正在开花' : '已经长成') : names[3], bloom].filter(Boolean).join('，');
@@ -141,7 +143,11 @@ export function drawPlant(spec, { growth = 0, month = 6, variant, seed = 'x' } =
   const leaf = Array.isArray(spec.leaf) ? spec.leaf : spec.leaf?.[seasonOf(month)];
   const R = spec.w / 2 * k, H = spec.h * k;
   const ctx = { spec, stage, k, v, leaf, month, R, H, rnd: rng(seed), bloom: inBloom(spec, growth, month) };
-  if (spec.draw) return { box: [-R - 8, -H - 8, R + 8, 8], r: R, ...SPECIAL[spec.draw](ctx) };
+  if (spec.draw) {
+    const d = { box: [-R - 8, -H - 8, R + 8, 8], r: R, ...DRAW[spec.draw](ctx) };
+    // 这个月不出现的小动物：日常模式里看不到，编辑时画淡一点，还能选中
+    return spec.seen && !spec.seen.includes(month) ? { ...d, svg: `<g class="away">${d.svg}</g>`, r: 0 } : d;
+  }
 
   const bare = (!!spec.deciduous && seasonOf(month) === 'winter') || (ctx.bloom && spec.flower?.style === 'branch'), mass = ctx.bloom && spec.flower?.style === 'mass';
   if (stage === 0) return { svg: seedling(spec, k, leaf, bare, ctx.rnd), box: [-9, -H - 8, 9, 5], r: 5 + 6 * k };
@@ -158,7 +164,7 @@ export function drawPlant(spec, { growth = 0, month = 6, variant, seed = 'x' } =
 // 图鉴缩略图：长成的样子，有花期的画开花时
 export function thumb(spec, variant, size = 64) {
   if (spec.soon) return '';
-  const { svg, box } = drawPlant(spec, { growth: fullGrowth(spec), month: spec.showMonth || spec.bloom?.[0] || 6, variant, seed: spec.id });
-  const w = box[2] - box[0], h = box[3] - box[1], s = Math.max(w, h, 44);
-  return `<svg viewBox="${f1((box[0] + box[2] - s) / 2)} ${f1(box[3] - s + 2)} ${f1(s)} ${f1(s)}" width="${size}" height="${size}" aria-hidden="true">${ell(box[2] * 0.35, 0.5, w * 0.36, w * 0.17, '#2f3a2a', 'fill-opacity="0.2"')}${svg}</svg>`;
+  const { svg, box } = drawPlant(spec, { growth: fullGrowth(spec), month: spec.bloom?.[0] || spec.seen?.[0] || 6, variant, seed: spec.id });
+  const w = box[2] - box[0], h = box[3] - box[1], s = Math.max(w, h, spec.stages ? 44 : 22);
+  return `<svg viewBox="${f1((box[0] + box[2] - s) / 2)} ${f1(box[3] - s + 2)} ${f1(s)} ${f1(s)}" width="${size}" height="${size}" class="${spec.habitat === 'water' ? 'wet' : ''}" aria-hidden="true">${spec.habitat === 'water' || spec.flat ? '' : ell(box[2] * 0.35, 0.5, w * 0.36, w * 0.17, '#2f3a2a', 'fill-opacity="0.2"')}${svg}</svg>`;
 }

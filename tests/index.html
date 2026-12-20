@@ -11,10 +11,14 @@ import { normalize } from '../src/state.js';
 import { PLANTING } from '../config/planting.js';
 import { SPECIES, CATEGORIES } from '../config/species.js';
 import { pathsMarkup } from '../src/paths.js';
+import { plantableMarkup } from '../src/region.js';
+import { swimAt } from '../src/ambient.js';
+import { OUTER_WALL, PATH_WIDTHS } from '../config/scene.js';
+import { DEF, blockOf, dryOf } from '../src/placement.js';
 import { OBJECTS } from '../config/objects.js';
 import { ORIGINAL_PATHS, ORIGINAL_PAVINGS } from '../config/original-layout.js';
 
-const layout = () => ({ objects: OBJECTS.map(o => ({ id: o.id, x: o.anchor[0], y: o.anchor[1], flip: false })), paths: ORIGINAL_PATHS, pavings: ORIGINAL_PAVINGS, showInnerWalls: true });
+const layout = () => structuredClone({ objects: OBJECTS.map(o => ({ id: o.id, x: o.anchor[0], y: o.anchor[1], flip: false })), paths: ORIGINAL_PATHS, pavings: ORIGINAL_PAVINGS, showInnerWalls: true });
 const results = [];
 const test = (name, f) => { let err = ''; try { const r = f(); if (r !== true) err = JSON.stringify(r) ?? 'undefined'; } catch (e) { err = e.message; } results.push({ name, err }); };
 const near = (p, q, e = 0.01) => G.dist(p, q) < e;
@@ -55,7 +59,7 @@ test('起始可用的是说好的五种', () => SPECIES.filter(s => !s.unlock).m
 test('不能种在墙外、小径、主楼、铺地、水里', () => { const r = [[300, 600], [757, 752], [660, 560], [710, 670], [860, 650]].map(([x, y]) => checkPlant(layout(), [], at('camellia', x, y))); return (r.every(Boolean) && /外墙/.test(r[0]) && r[1] === '这里是小径' && /主楼/.test(r[2]) && r[3] === '这里是铺地' && /锦鲤池/.test(r[4])) || r; });
 test('小品可以摆在铺地上，植物不行', () => checkPlant(layout(), [], at('lantern', 700, 690)) === null && !!checkPlant(layout(), [], at('camellia', 700, 690)));
 test('水生植物只能在水面，不能在桥上', () => { const r = [[850, 675], [600, 760], [880, 692]].map(([x, y]) => checkPlant(layout(), [], at('lotus', x, y))); return (r[0] === null && !!r[1] && !!r[2]) || r; });
-test('两株不能叠在一起', () => checkPlant(layout(), [at('camellia', 600, 780, { id: 'a' })], at('osmanthus', 603, 781)) === '离山茶太近了');
+test('可以挨得很近，只是不能叠在同一点', () => checkPlant(layout(), [at('camellia', 600, 780, { id: 'a' })], at('osmanthus', 603, 781)) === null && checkPlant(layout(), [at('camellia', 600, 780, { id: 'a' })], at('osmanthus', 601, 780)) === '这里已经有山茶了');
 test('挪到最近空位后合法', () => { const q = nearestFree(layout(), [], at('bamboo', 660, 560)); return (q && checkPlant(layout(), [], q) === null) || q; });
 test('布局压到的植物会被找出来', () => { const L = layout(); Object.assign(L.objects.find(o => o.id === 'hex-pavilion'), { x: 600, y: 775 }); return displaced(L, [at('camellia', 600, 775), at('osmanthus', 480, 720)]).length === 1; });
 test('水生植物跟着水池移动和翻转', () => { const A = layout(), B = layout(); Object.assign(B.objects.find(o => o.id === 'koi-pond'), { x: 800, y: 700, flip: true }); const [g] = carryAquatics(A, B, [at('lotus', 850, 675, { parent: 'koi-pond' })]); return (near([g.x, g.y], [812, 706]) && checkPlant(B, [], g) === null) || [g, checkPlant(B, [], g)]; });
@@ -78,12 +82,31 @@ test('长满后多出来的给下一株', () => eq(computeGain(st([pl('a', 'came
 test('都长满后多出来的回到储备', () => eq(computeGain(st([pl('a', 'camellia', 118)]), 10), { amount: 10, reserve: 8, fed: [{ id: 'a', n: 2 }] }));
 test('养分不多不少', () => { for (const a of [10, 15, 7]) for (const g of [0, 50, 117, 120]) { const r = computeGain(st([pl('a', 'camellia', g), pl('b', 'bamboo', 89)]), a); if (r.reserve + r.fed.reduce((s, f) => s + f.n, 0) !== a) return [a, g, r]; } return true; });
 test('加上再收回等于没动', () => { const s = st([pl('a', 'camellia', 30)]), b = JSON.stringify(s), g = computeGain(s, 15); applyGain(s, g, 1); const mid = JSON.stringify(s) !== b; applyGain(s, g, -1); return mid && JSON.stringify(s) === b; });
-test('下一个解锁跳过还没画的', () => nextUnlock(150).id === 'crabapple' && nextUnlock(99999) === null);
+test('下一个解锁', () => nextUnlock(0).id === 'steppingstone' && nextUnlock(150).id === 'flowerpot' && nextUnlock(99999) === null);
 const good = () => ({ version: 1, layout: layout(), garden: [{ ...pl('a', 'camellia', 30), flip: true, variant: 'pink', name: '<b>x</b>', parent: null, paid: 10 }], tasks: [{ id: 't1', type: 'habit', title: '喝水', doneDates: ['2026-12-20'], createdAt: '2026-12-01', doneAt: null, gain: null }], nutrients: { reserve: 7, total: 90, targetId: 'a', lastFed: null } });
 test('存档往返不丢东西', () => { const a = normalize(good()), b = normalize(JSON.parse(JSON.stringify(a))); return (JSON.stringify(a) === JSON.stringify(b) && a.garden[0].growth === 30 && a.tasks[0].title === '喝水' && a.nutrients.reserve === 7 && a.layout.paths.length === 10 && a.layout.pavings.length === 3) || a; });
 test('储备为 0 时不会变回开局值', () => { const g = good(); g.nutrients.reserve = 0; return normalize(g).nutrients.reserve === 0; });
 test('不是备份的文件会被拒绝', () => [null, {}, [], { version: 2 }, { version: 1 }, 'x'].every(x => { try { normalize(x); return false; } catch { return true; } }));
 test('备份里的坏数据被剔除', () => { const g = good(); g.garden.push({ id: '"><img src=x>', species: 'camellia', x: 1, y: 1 }, { id: 'ok', species: 'camellia', x: 'NaN', y: 1 }); g.layout.paths.push({ id: 'p9', width: 'huge', material: 'slab', nodes: [[0, 0], [1, 1]] }, { id: 'p8', width: 'main', material: 'slab', nodes: [[0, '1'], [1, 1]] }); g.tasks.push({ id: 't2', type: 'x', title: 'a' }); const n = normalize(g); return n.garden.length === 1 && n.layout.paths.length === 10 && n.tasks.length === 1; });
+
+// ---- 自由摆放、小品和小动物 ----
+const inPath = (p, q) => q.nodes.some((n, i) => i && G.nearestOnSeg(p, q.nodes[i - 1], n).d < PATH_WIDTHS[q.width].w / 2);
+test('看得见的绿地 96% 以上都能种', () => { // 只扣掉真正的建筑占地、池岸、小径、铺地；剩下的差额是贴墙一线
+  const L = layout(); let green = 0, ok = 0;
+  for (let y = 278; y < 860; y += 3) for (let x = 104; x < 1137; x += 3) { const p = [x, y]; if (!G.pointInPoly(p, OUTER_WALL) || L.paths.some(q => inPath(p, q)) || L.pavings.some(v => G.pointInPoly(p, v.points)) || L.objects.some(o => blockOf(o).some(P => G.pointInPoly(p, P)))) continue; green++; if (!checkPlant(L, [], at('bamboo', x, y))) ok++; }
+  window.coverage = ok / green; return window.coverage > 0.96 || window.coverage;
+});
+for (const id of ['camellia', 'lantern', 'cat', 'lotus', 'koi']) await (async () => { // 把「亮起来的区域」真的画出来，逐点和判断对照
+  const img = new Image(); img.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="900">${plantableMarkup(layout(), SPEC[id])}</svg>`); await img.decode();
+  const L = layout(), c = Object.assign(document.createElement('canvas'), { width: 1240, height: 900 }).getContext('2d'); c.drawImage(img, 0, 0); const px = c.getImageData(0, 0, 1240, 900).data;
+  let bad = 0, n = 0; for (let y = 270; y < 870; y += 5) for (let x = 100; x < 1140; x += 5) { const a = px[(y * 1240 + x) * 4 + 3], ring = [[-2, 0], [2, 0], [0, -2], [0, 2]].some(([i, j]) => Math.abs(px[((y + j) * 1240 + x + i) * 4 + 3] - a) > 8); if (ring) continue; const v = (i, j) => checkPlant(L, [], at(id, x + i, y + j)) === null; if ([[-1, 0], [1, 0], [0, -1], [0, 1]].some(([i, j]) => v(i, j) !== v(0, 0))) continue; n++; if ((a > 50) !== v(0, 0)) bad++; }
+  test(`亮起来的区域和判断一致：${SPEC[id].name}`, () => (bad === 0 && n > 5000) || [bad, n]);
+})();
+test('竹篱两头也不能穿墙', () => !checkPlant(layout(), [], at('fence', 600, 780, { variant: 'b' })) && !!checkPlant(layout(), [], at('fence', 428, 690, { variant: 'b' })) && !checkPlant(layout(), [], at('bamboo', 432, 700)));
+test('猫可以待在小径和广场上，不能进主楼', () => !checkPlant(layout(), [], at('cat', 757, 752)) && !checkPlant(layout(), [], at('cat', 700, 690)) && !!checkPlant(layout(), [], at('cat', 660, 560)));
+test('锦鲤只能在锦鲤池，桥下也行', () => !checkPlant(layout(), [], at('koi', 850, 675)) && !checkPlant(layout(), [], at('koi', 880, 692)) && /锦鲤池/.test(checkPlant(layout(), [], at('koi', 492, 490))) && !checkPlant(layout(), [], at('waterlily', 492, 490)));
+test('锦鲤游动时不出水面', () => { const W = DEF['koi-pond'].water; let far = 0; for (const [id, s] of [['a', [850, 675]], ['b', [880, 692]], ['c', [840, 635]], ['d', [890, 712]]]) for (let t = 0; t < 400; t += 0.5) { const { p } = swimAt(id, W, s, t); far = Math.max(far, G.dist(p, s)); if (!G.pointInPoly(p, W) || G.distToPolyEdge(p, W) < 2) return [id, t, p]; } return far > 20 || far; });
+test('图鉴没有占位了，解锁值不重复', () => { const u = SPECIES.filter(s => s.unlock).map(s => s.unlock); return SPECIES.every(s => !s.soon && s.cost > 0) && new Set(u).size === u.length || u.sort((a, b) => a - b).filter((v, i, A) => v === A[i - 1]); });
 
 out.innerHTML = results.map(r => `<li style="color:${r.err ? '#a33a2e' : '#2f6b4f'}">${r.err ? '✗' : '✓'} ${r.name} ${r.err}</li>`).join('');
 document.title = results.some(r => r.err) ? 'FAIL' : 'PASS';

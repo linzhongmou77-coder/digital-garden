@@ -10,7 +10,7 @@ import { currentMonth, preview } from './season.js';
 import { dist, round1 } from './geometry.js';
 
 let ui, active = false, sel = null, placing = null, ghost = null, drag = null, atlas = false, panel = false, quiet = false;
-let hints = true; // 推荐布局的虚线提示
+let hints = false; // 推荐布局的虚线提示
 const S = () => getState(), find = id => S().garden.find(g => g.id === id);
 const unlocked = spec => !spec.soon && S().nutrients.total >= spec.unlock;
 const LIFT = 44; // 手指拖着放置时，植物显示在指尖上方，免得被挡住
@@ -68,7 +68,7 @@ function setGhost(p, base) {
   ghost = { ...base, x, y };
   ghost.reason = checkPlant(S().layout, S().garden, ghost);
   ghost.bad = !!ghost.reason; ghost.ghost = true;
-  ghost.parent = spec.habitat === 'water' ? pondAt(S().layout, [x, y], spec.root)?.id || null : null;
+  ghost.parent = spec.habitat === 'water' ? pondAt(S().layout, [x, y], spec)?.id || null : null;
 }
 const clean = ({ reason, bad, ghost: _, ...g }) => g;
 function plantAt(p) {

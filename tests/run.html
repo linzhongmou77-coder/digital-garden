@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>全部测试</title>
+<!-- 依次跑两套测试，结果写在页面和控制台 -->
+<body style="margin:0"><pre id="out">测试中……</pre><iframe id="f" style="width:1400px;height:860px;border:0"></iframe>
+<script type="module">
+const f = document.getElementById('f'), lines = [];
+const open = (url, ready) => new Promise((ok, no) => { f.src = url; const end = Date.now() + 30000, t = setInterval(() => { const w = f.contentWindow; if (w?.location.href.includes(url.replace(/^[./]+/, '')) && ready(w)) { clearInterval(t); ok(w); } else if (Date.now() > end) { clearInterval(t); no(new Error('打不开 ' + url)); } }, 20); });
+const errors = w => { w.addEventListener('error', e => lines.push('FAIL 页面报错 ' + e.message)); w.addEventListener('unhandledrejection', e => lines.push('FAIL 页面报错 ' + e.reason)); };
+try {
+  let w = await open('./index.html', x => x.results);
+  lines.push(`计算 ${w.results.length} 项，绿地可种 ${(w.coverage * 100).toFixed(1)}%`, ...w.results.filter(r => r.err).map(r => `FAIL ${r.name} ${r.err}`));
+  w = await open('../?test', x => x.document.querySelector('[data-ready]')); errors(w);
+  const t = (await (await w.eval("import('../tests/drive.js')")).run()).split('\n');
+  lines.push(`操作 ${t.length} 项`, ...t.filter(l => l.startsWith('FAIL')));
+} catch (e) { lines.push('FAIL 中断 ' + e.stack); }
+localStorage.removeItem('digital-garden-test');
+document.getElementById('out').textContent = lines.join('\n');
+console.log('ALLTESTS ' + (lines.some(l => l.startsWith('FAIL')) ? '有失败' : '全部通过') + ' | ' + lines.join(' | '));
+</script>

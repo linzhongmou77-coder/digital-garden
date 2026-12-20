@@ -33,7 +33,7 @@ export function render() {
   $('#today').textContent = `${d.getMonth() + 1} 月 ${d.getDate()} 日，${SEASONS[seasonOf(d.getMonth() + 1)]}`;
   $('#reserve').textContent = N.reserve; $('#total').textContent = N.total;
   const target = s.garden.find(g => g.id === N.targetId), next = nextUnlock(N.total);
-  $('#flow').innerHTML = (target ? `生长养分只给${esc(target.name || SPEC[target.species]?.name || '')} <button type="button" class="link" data-do="untarget">改回轮流</button><br>` : '') + (next ? `再得 ${next.unlock - N.total} 养分，解锁${next.name}` : '图鉴里的植物都解锁了');
+  $('#flow').innerHTML = (target ? `生长养分只给${esc(target.name || SPEC[target.species]?.name || '')} <button type="button" class="link" data-do="untarget">改回轮流</button><br>` : '') + (next ? `再得 ${next.unlock - N.total} 养分，解锁${next.name}` : '图鉴全部解锁了');
   const list = (sel, type, empty) => { const L = s.tasks.filter(t => t.type === type && !isArchived(t, day)); $(sel).innerHTML = L.length ? L.map(t => row(t, day)).join('') : `<li class="empty">${empty}</li>`; };
   list('#habits', 'habit', '还没有习惯。完成一次得 ' + ECONOMY.habit + ' 养分，每天可以完成一次。');
   list('#todos', 'todo', '没有待办。完成一件得 ' + ECONOMY.todo + ' 养分，第二天自动归档。');
